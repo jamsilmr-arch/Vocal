@@ -8,11 +8,11 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
-<link rel="stylesheet" href="styles.css?v=5">
+<link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
 <header>
-  <div class="brand"><span class="logo">JHP</span> Vocal <span class="ver" id="appVersion">v5</span></div>
+  <div class="brand"><span class="logo">JHP</span> Vocal <span class="ver" id="appVersion">v6</span></div>
   <button id="micBtn" class="mic-btn" type="button">마이크 켜기</button>
 </header>
 <p id="micMsg" class="mic-msg" hidden></p>
@@ -62,6 +62,40 @@
   <h2>허밍 · 컨셉 유지</h2>
   <p class="guide">앵앵 소리 느낌을 먼저 만들고, 저음부터 고음까지 풀리지 않게 유지하세요. 센 소리가 아니라 <b>컨셉 유지</b>가 목표입니다. 멀리 있는 사람에게 조금씩 부르듯 에너지를 유지하세요.</p>
   <div class="row">
+    <label>모드
+      <select id="humMode">
+        <option value="scale" selected>스케일</option>
+        <option value="glide">글라이드</option>
+      </select>
+    </label>
+  </div>
+  <div id="humGlideControls" hidden>
+    <div class="row">
+      <label>시작 음
+        <select id="humGlideRoot"></select>
+      </label>
+      <label>최고 음
+        <select id="humGlidePeak"></select>
+      </label>
+      <label>오르내리는 시간
+        <select id="humGlideSec">
+          <option value="3">3초</option>
+          <option value="4" selected>4초</option>
+          <option value="6">6초</option>
+        </select>
+      </label>
+      <label>반복
+        <select id="humGlideReps">
+          <option value="2">2회</option>
+          <option value="4" selected>4회</option>
+          <option value="6">6회</option>
+        </select>
+      </label>
+    </div>
+    <p class="guide small" id="humGlideTarget">흉성에서 두성으로 넘어가는 구간이 끊기지 않게, 앵앵 컨셉을 유지한 채 입을 다물고 미끄러지듯 오르내리세요. 소리를 키우거나 쥐어짜지 않기.</p>
+  </div>
+  <div id="humScaleControls">
+  <div class="row">
     <label>시작 음
       <select id="humRoot"></select>
     </label>
@@ -81,6 +115,7 @@
     </label>
   </div>
   <div id="humNotes" class="notes"></div>
+  </div>
   <div class="pitch-box">
     <div class="pitch-now"><span id="humNow">–</span><small id="humHz"></small></div>
     <div class="cents-bar"><div class="cents-center"></div><div id="humNeedle" class="needle"></div></div>
@@ -213,11 +248,11 @@
 </section>
 </main>
 
-<footer><div id="footerVersion">JHP Vocal v5 · 2026-12-26 레슨 피드백 기준</div>
+<footer><div id="footerVersion">JHP Vocal v6 · 2026-12-26 레슨 피드백 기준</div>
   <div class="update-row"><span id="updateStatus" role="status" hidden></span></div>
 </footer>
 
-<script src="core.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="core.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

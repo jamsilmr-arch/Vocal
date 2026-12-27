@@ -80,7 +80,7 @@ const t3 = gate.next(); // 새 재생이 이전 토큰을 무효화
 assert.ok(gate.isCurrent(t3) && !gate.isCurrent(t2)); n++;
 eq(gate.current(), t3);
 // 버전 비교 (v3: 업데이트 확인)
-eq(C.APP_VERSION, 5, 'APP_VERSION');
+eq(C.APP_VERSION, 6, 'APP_VERSION');
 eq(C.parseDeployedVersion({ version: 3 }), 3);
 eq(C.parseDeployedVersion({ version: '4' }), 4);
 eq(C.parseDeployedVersion({}), null);
@@ -117,3 +117,15 @@ eq(C.updateDecision({ current: 3, deployed: 4, busy: false, lastAttemptTarget: 4
 eq(C.updateDecision({ current: 3, deployed: 5, busy: false, lastAttemptTarget: 4 }), 'apply');
 eq(C.updateDecision({ current: 3, deployed: null, busy: false }), 'unknown');
 console.log(`core tests total: ${n}/${n} passed`);
+
+// 글라이드 궤적 (v6: 허밍 글라이드 모드)
+near(C.glideMidiAt(47, 65, 4, 0), 47, 1e-9, 'glide start');
+near(C.glideMidiAt(47, 65, 4, 2), 65, 1e-9, 'glide peak at half cycle');
+near(C.glideMidiAt(47, 65, 4, 4), 47, 1e-9, 'glide back to start');
+near(C.glideMidiAt(47, 65, 4, 1), 56, 1e-9, 'glide midpoint up (log interpolation)');
+near(C.glideMidiAt(47, 65, 4, 3), 56, 1e-9, 'glide midpoint down');
+near(C.glideMidiAt(47, 65, 4, 6), 65, 1e-9, 'glide second cycle peak');
+near(C.glideFreqAt(47, 65, 4, 1), Math.sqrt(C.midiToFreq(47) * C.midiToFreq(65)), 1e-9, 'glide freq geometric mean');
+near(C.glideFreqAt(47, 65, 4, 0), C.midiToFreq(47), 1e-9, 'glide freq start');
+eq(C.isPracticeBusy({ glidePlaying: true }), true, 'glide blocks auto update');
+console.log(`core tests total with glide: ${n}/${n} passed`);

@@ -4,7 +4,7 @@
   else root.VocalCore = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  var APP_VERSION = 5; // 버전 단일 소스. version.json·자산 ?v=·SW 캐시 번호와 일치시킨다.
+  var APP_VERSION = 6; // 버전 단일 소스. version.json·자산 ?v=·SW 캐시 번호와 일치시킨다.
   var NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   var SOLFEGE = ['도', '도#', '레', '레#', '미', '파', '파#', '솔', '솔#', '라', '라#', '시'];
 
@@ -35,6 +35,17 @@
     }
     var down = up.slice(0, -1).reverse();
     return up.concat(down);
+  }
+  // 글라이드(사이렌) 궤적: cycleSec 동안 시작 음 -> 최고 음 -> 시작 음을
+  // 미디(로그 주파수) 공간에서 삼각파로 오르내린다. elapsedSec는 재생 시작 후 경과.
+  function glideMidiAt(startMidi, peakMidi, cycleSec, elapsedSec) {
+    if (!(cycleSec > 0)) return startMidi;
+    var phase = ((elapsedSec % cycleSec) + cycleSec) % cycleSec / cycleSec; // 0..1
+    var t = phase < 0.5 ? phase * 2 : (1 - phase) * 2; // 0->1->0
+    return startMidi + (peakMidi - startMidi) * t;
+  }
+  function glideFreqAt(startMidi, peakMidi, cycleSec, elapsedSec) {
+    return midiToFreq(glideMidiAt(startMidi, peakMidi, cycleSec, elapsedSec));
   }
   function rms(buffer) {
     var sum = 0;
@@ -175,7 +186,7 @@
   // 연습 중 판정: 하나라도 동작 중이면 업데이트 reload를 미룬다.
   function isPracticeBusy(flags) {
     if (!flags) return false;
-    return !!(flags.scalePlaying || flags.metronome || flags.recording ||
+    return !!(flags.scalePlaying || flags.glidePlaying || flags.metronome || flags.recording ||
       flags.playback || flags.routineTimer || flags.tonePlaying);
   }
   // 업데이트 결정: 'apply'(즉시 자동 적용) | 'wait'(연습 종료 대기) |
@@ -194,7 +205,8 @@
     NOTE_NAMES: NOTE_NAMES, midiToFreq: midiToFreq, freqToMidi: freqToMidi,
     createGenerationGate: createGenerationGate,
     midiToName: midiToName, midiToSolfege: midiToSolfege, centsBetween: centsBetween,
-    scaleNotes: scaleNotes, rms: rms, detectPitch: detectPitch,
+    scaleNotes: scaleNotes, glideMidiAt: glideMidiAt, glideFreqAt: glideFreqAt,
+    rms: rms, detectPitch: detectPitch,
     staccatoCycle: staccatoCycle, endHoldRatio: endHoldRatio,
     formatDuration: formatDuration, todayKey: todayKey,
     routinePlan: routinePlan, pitchStability: pitchStability
