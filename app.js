@@ -537,7 +537,12 @@ var updateWaitTimer = null;
 var deployedVersion = null;
 var updateReloading = false;
 
-function setUpdateStatus(text) { $('updateStatus').textContent = text; }
+// 상태 표시는 연습 중 대기·자동 업데이트 실패처럼 사용자가 알아야 할 때만 띄운다.
+function setUpdateStatus(text) {
+  var el = $('updateStatus');
+  el.textContent = text || '';
+  el.hidden = !text;
+}
 
 // 연습·녹음·재생·루틴 타이머 중 하나라도 돌면 업데이트를 미룬다.
 // 마이크만 켜진 상태는 연습 중으로 보지 않는다.
@@ -574,8 +579,6 @@ function waitForPracticeEnd() {
 async function checkForUpdate() {
   if (updateState === 'checking' || updateState === 'applying' || updateState === 'waiting') return;
   updateState = 'checking';
-  $('updateBtn').disabled = true;
-  setUpdateStatus('확인 중…');
   try {
     var res = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
     if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -584,12 +587,10 @@ async function checkForUpdate() {
       current: C.APP_VERSION, deployed: deployedVersion,
       busy: practiceBusy(), lastAttemptTarget: lastUpdateAttempt()
     });
-    $('updateBtn').textContent = '업데이트 확인';
     if (decision === 'apply') {
       // 강제 자동 새로고침: 클릭 없이 바로 캐시 갱신 + reload
       updateState = 'update';
-      setUpdateStatus('새 버전 v' + deployedVersion + ' · 자동 업데이트 중…');
-      $('updateBtn').disabled = false;
+      setUpdateStatus('');
       applyUpdate();
       return;
     } else if (decision === 'wait') {
@@ -597,31 +598,28 @@ async function checkForUpdate() {
       setUpdateStatus('새 버전 v' + deployedVersion + ' · 연습이 끝나면 자동 업데이트');
       waitForPracticeEnd();
     } else if (decision === 'blocked') {
-      // 직전 자동 reload가 새 빌드를 못 가져온 경우. 무한 reload를 막고 수동 재시도만 허용.
+      // 직전 자동 reload가 새 빌드를 못 가져온 경우. 무한 reload를 막고
+      // 다음 자동 확인 주기(5분/복귀)에 다시 시도한다.
       updateState = 'blocked';
-      $('updateBtn').textContent = 'v' + deployedVersion + '으로 업데이트';
       setUpdateStatus('새 버전 v' + deployedVersion + ' · 자동 업데이트 실패');
     } else if (decision === 'latest') {
       updateState = 'latest';
       try { sessionStorage.removeItem('jhpVocalUpdateTarget'); } catch (e) {}
-      setUpdateStatus('최신 버전입니다 (v' + C.APP_VERSION + ')');
+      setUpdateStatus('');
     } else {
       throw new Error('bad version.json');
     }
   } catch (e) {
     updateState = 'failed';
-    $('updateBtn').textContent = '업데이트 확인';
-    setUpdateStatus('확인 실패 (네트워크)');
+    setUpdateStatus('');
   }
-  $('updateBtn').disabled = false;
 }
 
 // 중간 버전을 거치지 않고 최신 빌드로 바로 교체한 뒤 1회만 reload한다.
 async function applyUpdate() {
   if ((updateState !== 'update' && updateState !== 'waiting' && updateState !== 'blocked') || updateReloading) return;
   updateState = 'applying';
-  $('updateBtn').disabled = true;
-  setUpdateStatus('업데이트 중…');
+  setUpdateStatus('');
   // reload 전에 재생 중 소리와 마이크를 정리한다.
   stopAllSound({ suspend: true });
   if (typeof recorder !== 'undefined' && recorder && recorder.state === 'recording') {
@@ -667,14 +665,13 @@ async function applyUpdate() {
   reloadOnce();
 }
 
-$('updateBtn').addEventListener('click', function () {
-  if (updateState === 'blocked') {
-    try { sessionStorage.removeItem('jhpVocalUpdateTarget'); } catch (e) {}
-    applyUpdate();
-  } else if (updateState !== 'waiting') {
-    checkForUpdate();
-  }
-});
+// 자동 업데이트가 실패해 막힌 경우, 다음 자동 확인 주기에 시도 기록을 지우고 재시도한다.
+// 시도 간격이 최소 한 주기 이상이라 무한 reload는 되지 않는다.
+function retryBlockedUpdate() {
+  try { sessionStorage.removeItem('jhpVocalUpdateTarget'); } catch (e) {}
+  updateState = 'idle';
+  checkForUpdate();
+}
 
 /* ---------- PWA ---------- */
 if ('serviceWorker' in navigator) {
@@ -686,11 +683,13 @@ if ('serviceWorker' in navigator) {
 // 연습 중이면 끝날 때까지 기다렸다가 적용한다. 최신이면 reload하지 않는다.
 checkForUpdate();
 setInterval(function () {
-  if (updateState === 'latest' || updateState === 'failed' || updateState === 'idle') checkForUpdate();
+  if (updateState === 'blocked') retryBlockedUpdate();
+  else if (updateState === 'latest' || updateState === 'failed' || updateState === 'idle') checkForUpdate();
 }, 5 * 60 * 1000);
 document.addEventListener('visibilitychange', function () {
   if (document.hidden) return;
   if (updateState === 'waiting' && !practiceBusy()) applyUpdate();
+  else if (updateState === 'blocked') retryBlockedUpdate();
   else if (updateState === 'latest' || updateState === 'failed') checkForUpdate();
 });
 

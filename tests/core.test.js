@@ -80,7 +80,7 @@ const t3 = gate.next(); // 새 재생이 이전 토큰을 무효화
 assert.ok(gate.isCurrent(t3) && !gate.isCurrent(t2)); n++;
 eq(gate.current(), t3);
 // 버전 비교 (v3: 업데이트 확인)
-eq(C.APP_VERSION, 4, 'APP_VERSION');
+eq(C.APP_VERSION, 5, 'APP_VERSION');
 eq(C.parseDeployedVersion({ version: 3 }), 3);
 eq(C.parseDeployedVersion({ version: '4' }), 4);
 eq(C.parseDeployedVersion({}), null);
