@@ -1,0 +1,67 @@
+const assert = require('assert');
+const C = require('../core.js');
+let n = 0;
+function eq(a, b, msg) { assert.strictEqual(a, b, msg); n++; }
+function near(a, b, tol, msg) { assert.ok(Math.abs(a - b) <= tol, `${msg}: ${a} vs ${b}`); n++; }
+
+// 주파수/음 이름
+near(C.midiToFreq(69), 440, 0.001, 'A4=440');
+near(C.midiToFreq(60), 261.63, 0.01, 'C4');
+near(C.freqToMidi(440), 69, 0.001, '440->A4');
+eq(C.midiToName(60), 'C4'); eq(C.midiToName(48), 'C3'); eq(C.midiToName(61), 'C#4');
+eq(C.midiToSolfege(60), '도'); eq(C.midiToSolfege(67), '솔');
+
+// 센트 오차
+eq(C.centsBetween(440, 69), 0);
+eq(C.centsBetween(C.midiToFreq(69.5), 69), 50);
+eq(C.centsBetween(C.midiToFreq(68), 69), -100);
+eq(C.centsBetween(0, 69), null);
+
+// 스케일
+assert.deepStrictEqual(C.scaleNotes(48, 1), [48,50,52,53,55,57,59,60,59,57,55,53,52,50,48]); n++;
+eq(C.scaleNotes(48, 1).length, 15);
+eq(Math.max(...C.scaleNotes(45, 1)), 57);
+
+// 피치 감지: 합성 사인파
+function sine(freq, sr, len, amp) {
+  const buf = new Float32Array(len);
+  for (let i = 0; i < len; i++) buf[i] = (amp || 0.5) * Math.sin(2 * Math.PI * freq * i / sr);
+  return buf;
+}
+near(C.detectPitch(sine(220, 48000, 4096), 48000), 220, 3, 'pitch 220');
+near(C.detectPitch(sine(130.81, 48000, 4096), 48000), 130.81, 3, 'pitch C3');
+near(C.detectPitch(sine(523.25, 48000, 4096), 48000), 523.25, 6, 'pitch C5');
+eq(C.detectPitch(new Float32Array(4096), 48000), null, 'silence null');
+near(C.rms(sine(220, 48000, 4800, 1)), Math.SQRT1_2, 0.02, 'rms sine');
+
+// 스타카토 사이클
+const cyc = C.staccatoCycle(4);
+eq(cyc.length, 7);
+eq(cyc[0].label, '야'); eq(cyc[0].accent, true);
+eq(cyc[3].long, true); eq(cyc[6].hold, true);
+eq(C.staccatoCycle(2).length, 5);
+
+// 끝소리 유지
+eq(C.endHoldRatio([1,1,1,1,1,1,1,1]), 100);
+eq(C.endHoldRatio([1,1,1,1,0.5,0.5,0.5,0.5]), 50);
+eq(C.endHoldRatio([1,1]), null);
+
+// 포맷/날짜
+eq(C.formatDuration(45), '45초'); eq(C.formatDuration(120), '2분'); eq(C.formatDuration(125), '2분 5초');
+eq(C.todayKey(new Date(2026, 11, 27)), '2026-12-27');
+
+console.log(`core tests: ${n}/${n} passed`);
+
+// 루틴/안정도 (추가 지시 반영분)
+const plan20 = C.routinePlan(20, ['호흡 5분'], 'normal');
+eq(plan20.filter(s => s.minutes).reduce((a, s) => a + s.minutes, 0), 20, 'routine 20 total');
+eq(C.routinePlan(10, [], 'normal').filter(s => s.minutes).reduce((a, s) => a + s.minutes, 0), 10);
+eq(C.routinePlan(30, [], 'normal').filter(s => s.minutes).reduce((a, s) => a + s.minutes, 0), 30);
+assert.ok(plan20.some(s => s.title.includes('호흡 5분'))); n++;
+assert.ok(plan20[plan20.length - 1].optional); n++;
+const bad = C.routinePlan(20, [], 'bad');
+assert.ok(bad.some(s => s.excluded)); n++;
+eq(C.pitchStability([0, 2, -2, 1, -1]).label, '안정');
+eq(C.pitchStability([-60, 40, -50, 55, 0]).label, '흔들림');
+eq(C.pitchStability([0, 1]), null);
+console.log(`core tests total: ${n}/${n} passed`);

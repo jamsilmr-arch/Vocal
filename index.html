@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>JHP Vocal</title>
+<meta name="theme-color" content="#0b0b0f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="styles.css?v=1">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">JHP</span> Vocal <span class="ver">v1</span></div>
+  <button id="micBtn" class="mic-btn" type="button">마이크 켜기</button>
+</header>
+<p id="micMsg" class="mic-msg" hidden></p>
+
+<nav class="tabs" role="tablist">
+  <button type="button" data-tab="routine" class="active">오늘 루틴</button>
+  <button type="button" data-tab="hum">음~</button>
+  <button type="button" data-tab="staccato">야하야하</button>
+  <button type="button" data-tab="ya">야 스케일</button>
+  <button type="button" data-tab="record">기록</button>
+  <button type="button" data-tab="notes">피드백</button>
+</nav>
+
+<main>
+<section id="tab-routine" class="panel active">
+  <h2>오늘 연습 루틴</h2>
+  <p class="guide">2026-12-26 레슨 과제 1·2를 우선하는 발성 중심 구성입니다. 강사가 횟수·시간을 지정하지 않았으므로 아래 시간은 참고용입니다.</p>
+  <div class="row">
+    <label>루틴 길이
+      <select id="routineMinutes">
+        <option value="10">10분</option>
+        <option value="20" selected>20분</option>
+        <option value="30">30분</option>
+      </select>
+    </label>
+    <label>목 컨디션
+      <select id="condition">
+        <option value="good">좋음</option>
+        <option value="normal" selected>보통</option>
+        <option value="bad">통증 · 쉰 목소리</option>
+      </select>
+    </label>
+  </div>
+  <p id="conditionNote" class="guide" hidden>무리하지 마세요. 고음 구간(“야” 스케일)을 루틴에서 빼고, 시작 음을 낮은 음역으로 제한했습니다.</p>
+  <ul id="routineList" class="record-list"></ul>
+  <h2>레슨 과제 입력</h2>
+  <p class="guide">입력한 과제는 오늘 루틴에 자동으로 포함됩니다.</p>
+  <div class="row">
+    <input id="customTaskInput" type="text" placeholder="예: 호흡 연습, 목표 곡 정하기" style="flex:1">
+    <button id="customTaskAdd" type="button">추가</button>
+  </div>
+  <ul id="customTaskList" class="record-list"></ul>
+</section>
+
+<!-- 과제 1: 음~ 컨셉 유지 -->
+<section id="tab-hum" class="panel">
+  <h2>“음~” 컨셉 유지</h2>
+  <p class="guide">앵앵 소리 느낌을 먼저 만들고, 저음부터 고음까지 풀리지 않게 유지하세요. 센 소리가 아니라 <b>컨셉 유지</b>가 목표입니다. 멀리 있는 사람에게 조금씩 부르듯 에너지를 유지하세요.</p>
+  <div class="row">
+    <label>시작 음
+      <select id="humRoot"></select>
+    </label>
+    <label>음 길이
+      <select id="humTempo">
+        <option value="1500">1.5초</option>
+        <option value="2000" selected>2초</option>
+        <option value="3000">3초</option>
+      </select>
+    </label>
+    <label>반음 자동 이동
+      <select id="humShift">
+        <option value="0" selected>없음</option>
+        <option value="1">+1반음씩 3회</option>
+        <option value="-1">-1반음씩 3회</option>
+      </select>
+    </label>
+  </div>
+  <div id="humNotes" class="notes"></div>
+  <div class="pitch-box">
+    <div class="pitch-now"><span id="humNow">–</span><small id="humHz"></small></div>
+    <div class="cents-bar"><div class="cents-center"></div><div id="humNeedle" class="needle"></div></div>
+    <div class="cents-label"><span>낮음</span><span id="humCents">목표음 –</span><span>높음</span></div>
+    <div class="cents-label" style="margin-top:6px"><span id="humStability">안정도 –</span><span id="sessionRange1">세션 음역 –</span></div>
+  </div>
+  <div class="row btns">
+    <button id="humPlay" type="button" class="primary">스케일 재생 · 따라 부르기</button>
+    <button id="humStop" type="button" disabled>정지</button>
+  </div>
+  <div class="row btns">
+    <button type="button" class="timer-btn" data-exercise="음~ 컨셉 유지">연습 시간 기록 시작</button>
+  </div>
+</section>
+
+<!-- 과제 2: 스타카토 야하야하 -->
+<section id="tab-staccato" class="panel">
+  <h2>스타카토 호흡 “야하야하”</h2>
+  <p class="guide">야와 하를 <b>각각 끊는 에너지</b>로 내세요. 마지막 하에서는 남은 숨을 길게 빼세요. 박자·음정·소리를 동시에 인지하는 게 포인트입니다.</p>
+  <div class="row">
+    <label class="grow">템포 <b id="bpmVal">60</b> BPM
+      <input id="bpm" type="range" min="40" max="120" value="60" step="2">
+    </label>
+  </div>
+  <div class="row">
+    <label>모드
+      <select id="stMode">
+        <option value="voice" selected>소리 내기</option>
+        <option value="breath">집 약식 · 호흡만 세게</option>
+      </select>
+    </label>
+    <label>마지막 하 길이
+      <select id="stLong">
+        <option value="2">2박</option>
+        <option value="4" selected>4박</option>
+        <option value="6">6박</option>
+      </select>
+    </label>
+  </div>
+  <p id="breathNote" class="guide" hidden>소리 대신 호흡만 세게 끊어 내세요. 효과가 적으니 많이 해야 합니다.</p>
+  <div id="stBeats" class="beats"></div>
+  <div class="level-box">
+    <div class="level-label"><span>마이크 레벨</span><span id="stCycle">사이클 0회</span></div>
+    <div class="level-bar"><div id="stLevel" class="level-fill"></div></div>
+  </div>
+  <p class="guide small">강세는 <b>쿵·따</b>에만. 4/4박자 쿵치다치, 6/8박자 쿵치치다치치 — 치에는 강조가 없습니다.</p>
+  <div class="row btns">
+    <button id="stPlay" type="button" class="primary">메트로놈 시작</button>
+    <button id="stStop" type="button" disabled>정지</button>
+  </div>
+  <div class="row btns">
+    <button type="button" class="timer-btn" data-exercise="스타카토 야하야하">연습 시간 기록 시작</button>
+  </div>
+</section>
+
+<!-- 과제 3: 야 스케일 -->
+<section id="tab-ya" class="panel">
+  <h2>“야” 스케일</h2>
+  <p class="guide">올라가면서 <b>소리가 커지지 않게</b>, 첫 소리 위치를 유지하고 끝까지 에너지를 유지하세요. 끝소리가 떨어지지 않는지 아래 유지율로 확인하세요.</p>
+  <div class="row">
+    <label>시작 음
+      <select id="yaRoot"></select>
+    </label>
+    <label>음 길이
+      <select id="yaTempo">
+        <option value="1500">1.5초</option>
+        <option value="2000" selected>2초</option>
+        <option value="3000">3초</option>
+      </select>
+    </label>
+    <label>반음 자동 이동
+      <select id="yaShift">
+        <option value="0" selected>없음</option>
+        <option value="1">+1반음씩 3회</option>
+        <option value="-1">-1반음씩 3회</option>
+      </select>
+    </label>
+  </div>
+  <div id="yaNotes" class="notes"></div>
+  <div class="pitch-box">
+    <div class="pitch-now"><span id="yaNow">–</span><small id="yaHz"></small></div>
+    <div class="cents-bar"><div class="cents-center"></div><div id="yaNeedle" class="needle"></div></div>
+    <div class="cents-label"><span>낮음</span><span id="yaCents">목표음 –</span><span>높음</span></div>
+    <div class="cents-label" style="margin-top:6px"><span id="yaStability">안정도 –</span><span id="sessionRange2">세션 음역 –</span></div>
+  </div>
+  <div class="level-box">
+    <div class="level-label"><span>소리 크기</span><span id="yaHold">끝소리 유지 –</span></div>
+    <div class="level-bar"><div id="yaLevel" class="level-fill"></div></div>
+  </div>
+  <div class="row btns">
+    <button id="yaPlay" type="button" class="primary">건반 가이드 재생 · 따라 부르기</button>
+    <button id="yaStop" type="button" disabled>정지</button>
+  </div>
+  <div class="row btns">
+    <button type="button" class="timer-btn" data-exercise="야 스케일">연습 시간 기록 시작</button>
+  </div>
+</section>
+
+<!-- 기록 + 녹음 -->
+<section id="tab-record" class="panel">
+  <h2>연습 기록</h2>
+  <p class="guide" id="todaySummary">오늘 기록 없음</p>
+  <ul id="recordList" class="record-list"></ul>
+  <h2>음역 추이</h2>
+  <ul id="rangeList" class="record-list"></ul>
+  <h2>녹음</h2>
+  <div class="row btns">
+    <button id="recBtn" type="button" class="primary">녹음 시작</button>
+    <span id="recTime" class="rec-time"></span>
+  </div>
+  <div class="row btns">
+    <button id="abPlay" type="button" disabled>A/B 번갈아 재생</button>
+  </div>
+  <p class="guide small" id="abNote">녹음마다 A로/B로 버튼을 눌러 두 개를 고르면 번갈아 재생해 비교할 수 있습니다.</p>
+  <ul id="recList" class="record-list"></ul>
+</section>
+
+<!-- 피드백 노트 -->
+<section id="tab-notes" class="panel">
+  <h2>레슨 피드백 (2026-12-26)</h2>
+  <div class="card"><h3>핵심</h3><p>“앵앵” 거리는 압력 걸린 소리의 컨셉을 저음부터 고음까지 풀리지 않게 유지하고, 그걸 받쳐줄 호흡 압력(배 힘)을 기르는 것. 지금 목표는 센 소리가 아니라 컨셉 유지.</p></div>
+  <div class="card"><h3>호흡 압력</h3><p>배에 힘을 주려고 하지 마세요. 소리를 세게 내려 할 때 배가 알아서 일하는 형태를 만들고 근육을 키우는 겁니다. 밀어주는 힘(호흡)과 막아주는 힘(성대) 중 하나라도 부족하면 안 됩니다.</p></div>
+  <div class="card"><h3>풀리기 전 신호</h3><p>삑사리는 힘이 셀 때만 나지 않습니다. 음이 올라가는데 압력이 안 생겨 풀리는 경우도 있습니다. 풀리기 전 신호를 느끼고 컨셉을 유지한 채 에너지를 조금씩 더 실으세요. 던진 에너지를 그대로 유지하고, 힘이 팍 빠지면 안 됩니다.</p></div>
+  <div class="card"><h3>강세 쿵·따</h3><p>4/4박자 쿵치다치, 6/8박자 쿵치치다치치. 강세는 쿵·따에만, 치에는 강조가 없습니다. 디폴트는 쿵·따 강세, 변주는 그 다음입니다.</p></div>
+  <div class="card"><h3>모음 강조</h3><p>자음이 아니라 모음을 강조하세요. 노래 부르는 곳은 모음이고, 받침은 마지막에 살짝 붙입니다.</p></div>
+  <div class="card"><h3>억지로 쥐어짜지 않기</h3><p>힘 밸런스가 안 맞는 상태에서 억지로 내면 성대 주변 근육이 성대를 눌러 마찰이 생기고 결절 위험이 있습니다. 고음에서 목에 힘이 들어가는 건 정상이니 눈치 보지 마세요.</p></div>
+  <div class="card"><h3>양/빈도</h3><p>강사가 구체적인 횟수·시간은 지정하지 않았습니다. 제대로 했는지는 다음 날 아침 근육통(허리·등)으로 알 수 있을 만큼 하라는 기준만 있었습니다. 약 한 달은 발성만 하고 그다음 노래 표현으로 넘어갑니다.</p></div>
+  <div class="card"><h3>다음 레슨까지</h3><p>과제 1·2를 꾸준히 연습해 바로 해 보일 수 있게 하기. 목표 수준/목표 곡 정하기. 가능하면 연습실에서 “야” 스케일 같은 큰 소리 연습 확보하기.</p></div>
+<div class="card"><h3>앱의 한계</h3><p>복식호흡, 목 긴장, 성대 접촉, 자세는 앱이 볼 수 없습니다. 이 앱은 트레이너를 대체하지 않고 레슨 사이 연습을 돕는 보조 도구입니다. 가이드음이 스피커로 나오면 마이크에 들어가 피치를 오인식할 수 있으니 이어폰을 쓰세요. Android에서 마이크 동작은 실기기 확인이 필요합니다.</p></div>
+</section>
+</main>
+
+<footer>JHP Vocal v1 · 2026-12-26 레슨 피드백 기준</footer>
+
+<script src="core.js?v=1"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>
