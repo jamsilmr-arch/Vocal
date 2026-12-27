@@ -526,10 +526,173 @@ $('recBtn').addEventListener('click', async function () {
   }, 500);
 });
 
+/* ---------- 버전 표시 · 업데이트 확인 ---------- */
+// 버전 단일 소스(core.js APP_VERSION)로 헤더/푸터 표시를 맞춘다.
+$('appVersion').textContent = 'v' + C.APP_VERSION;
+$('footerVersion').textContent = 'JHP Vocal v' + C.APP_VERSION + ' · 2026-12-26 레슨 피드백 기준';
+
+var swRegistration = null;
+var updateState = 'idle'; // idle | checking | latest | waiting | applying | blocked | failed
+var updateWaitTimer = null;
+var deployedVersion = null;
+var updateReloading = false;
+
+function setUpdateStatus(text) { $('updateStatus').textContent = text; }
+
+// 연습·녹음·재생·루틴 타이머 중 하나라도 돌면 업데이트를 미룬다.
+// 마이크만 켜진 상태는 연습 중으로 보지 않는다.
+function practiceBusy() {
+  var playback = false;
+  document.querySelectorAll('audio').forEach(function (a) { if (!a.paused && !a.ended) playback = true; });
+  abAudios.forEach(function (a) { if (!a.paused && !a.ended) playback = true; });
+  return C.isPracticeBusy({
+    scalePlaying: !!((typeof humState !== 'undefined' && humState && humState.playing) ||
+      (typeof yaState !== 'undefined' && yaState && yaState.playing)),
+    metronome: typeof stTimer !== 'undefined' && stTimer !== null,
+    recording: typeof recorder !== 'undefined' && !!recorder && recorder.state === 'recording',
+    playback: playback,
+    routineTimer: typeof activeTimer !== 'undefined' && !!activeTimer,
+    tonePlaying: liveTones.size > 0
+  });
+}
+function lastUpdateAttempt() {
+  try { return Number(sessionStorage.getItem('jhpVocalUpdateTarget')) || null; } catch (e) { return null; }
+}
+// 연습이 끝나면 자동으로 적용한다.
+function waitForPracticeEnd() {
+  if (updateWaitTimer) return;
+  updateWaitTimer = setInterval(function () {
+    if (updateState !== 'waiting') { clearInterval(updateWaitTimer); updateWaitTimer = null; return; }
+    if (!practiceBusy()) {
+      clearInterval(updateWaitTimer); updateWaitTimer = null;
+      applyUpdate();
+    }
+  }, 1000);
+}
+
+// 배포본 version.json을 캐시 없이 받아 실행 버전과 비교한다.
+async function checkForUpdate() {
+  if (updateState === 'checking' || updateState === 'applying' || updateState === 'waiting') return;
+  updateState = 'checking';
+  $('updateBtn').disabled = true;
+  setUpdateStatus('확인 중…');
+  try {
+    var res = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    deployedVersion = C.parseDeployedVersion(await res.json());
+    var decision = C.updateDecision({
+      current: C.APP_VERSION, deployed: deployedVersion,
+      busy: practiceBusy(), lastAttemptTarget: lastUpdateAttempt()
+    });
+    $('updateBtn').textContent = '업데이트 확인';
+    if (decision === 'apply') {
+      // 강제 자동 새로고침: 클릭 없이 바로 캐시 갱신 + reload
+      updateState = 'update';
+      setUpdateStatus('새 버전 v' + deployedVersion + ' · 자동 업데이트 중…');
+      $('updateBtn').disabled = false;
+      applyUpdate();
+      return;
+    } else if (decision === 'wait') {
+      updateState = 'waiting';
+      setUpdateStatus('새 버전 v' + deployedVersion + ' · 연습이 끝나면 자동 업데이트');
+      waitForPracticeEnd();
+    } else if (decision === 'blocked') {
+      // 직전 자동 reload가 새 빌드를 못 가져온 경우. 무한 reload를 막고 수동 재시도만 허용.
+      updateState = 'blocked';
+      $('updateBtn').textContent = 'v' + deployedVersion + '으로 업데이트';
+      setUpdateStatus('새 버전 v' + deployedVersion + ' · 자동 업데이트 실패');
+    } else if (decision === 'latest') {
+      updateState = 'latest';
+      try { sessionStorage.removeItem('jhpVocalUpdateTarget'); } catch (e) {}
+      setUpdateStatus('최신 버전입니다 (v' + C.APP_VERSION + ')');
+    } else {
+      throw new Error('bad version.json');
+    }
+  } catch (e) {
+    updateState = 'failed';
+    $('updateBtn').textContent = '업데이트 확인';
+    setUpdateStatus('확인 실패 (네트워크)');
+  }
+  $('updateBtn').disabled = false;
+}
+
+// 중간 버전을 거치지 않고 최신 빌드로 바로 교체한 뒤 1회만 reload한다.
+async function applyUpdate() {
+  if ((updateState !== 'update' && updateState !== 'waiting' && updateState !== 'blocked') || updateReloading) return;
+  updateState = 'applying';
+  $('updateBtn').disabled = true;
+  setUpdateStatus('업데이트 중…');
+  // reload 전에 재생 중 소리와 마이크를 정리한다.
+  stopAllSound({ suspend: true });
+  if (typeof recorder !== 'undefined' && recorder && recorder.state === 'recording') {
+    try { recorder.stop(); } catch (e) {}
+  }
+  finishDisableMic();
+
+  var reloaded = false;
+  function reloadOnce() {
+    if (reloaded || updateReloading) return;
+    reloaded = true;
+    updateReloading = true;
+    try { sessionStorage.setItem('jhpVocalUpdateTarget', String(deployedVersion)); } catch (e) {}
+    // 캐시버스터를 붙여 구 index가 HTTP 캐시에서 다시 뜨지 않게 한다.
+    location.replace(location.pathname + '?v=' + deployedVersion);
+  }
+
+  try {
+    if (swRegistration) {
+      await swRegistration.update();
+      var worker = swRegistration.waiting || swRegistration.installing;
+      if (worker) {
+        await new Promise(function (resolve) {
+          var done = false;
+          function finish() { if (!done) { done = true; resolve(); } }
+          navigator.serviceWorker.addEventListener('controllerchange', finish, { once: true });
+          worker.addEventListener('statechange', function () {
+            if (worker.state === 'activated') finish();
+          });
+          if (swRegistration.waiting) {
+            swRegistration.waiting.postMessage({ type: 'SKIP_WAITING' });
+          }
+          setTimeout(finish, 3000); // 새 SW가 안 떠도 아래 캐시 삭제로 진행
+        });
+      }
+    }
+    // 구 캐시를 지워 reload 때 최신 자산을 네트워크에서 받게 한다.
+    if ('caches' in window) {
+      var keys = await caches.keys();
+      await Promise.all(keys.map(function (k) { return caches.delete(k); }));
+    }
+  } catch (e) { /* 실패해도 reload로 최신 빌드를 시도한다 */ }
+  reloadOnce();
+}
+
+$('updateBtn').addEventListener('click', function () {
+  if (updateState === 'blocked') {
+    try { sessionStorage.removeItem('jhpVocalUpdateTarget'); } catch (e) {}
+    applyUpdate();
+  } else if (updateState !== 'waiting') {
+    checkForUpdate();
+  }
+});
+
 /* ---------- PWA ---------- */
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch(function () {});
+  navigator.serviceWorker.register('sw.js').then(function (reg) {
+    swRegistration = reg;
+  }).catch(function () {});
 }
+// 로드 시 자동 확인. 새 버전이면 클릭 없이 자동 적용하고,
+// 연습 중이면 끝날 때까지 기다렸다가 적용한다. 최신이면 reload하지 않는다.
+checkForUpdate();
+setInterval(function () {
+  if (updateState === 'latest' || updateState === 'failed' || updateState === 'idle') checkForUpdate();
+}, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden) return;
+  if (updateState === 'waiting' && !practiceBusy()) applyUpdate();
+  else if (updateState === 'latest' || updateState === 'failed') checkForUpdate();
+});
 
 /* ---------- 안정도 · 세션/일자 음역 ---------- */
 var centsHist = { hum: [], ya: [] };

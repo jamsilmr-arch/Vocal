@@ -75,4 +75,41 @@ assert.ok(gate.isCurrent(t2) && !gate.isCurrent(t1)); n++;
 const t3 = gate.next(); // 새 재생이 이전 토큰을 무효화
 assert.ok(gate.isCurrent(t3) && !gate.isCurrent(t2)); n++;
 eq(gate.current(), t3);
+// 버전 비교 (v3: 업데이트 확인)
+eq(C.APP_VERSION, 3, 'APP_VERSION');
+eq(C.parseDeployedVersion({ version: 3 }), 3);
+eq(C.parseDeployedVersion({ version: '4' }), 4);
+eq(C.parseDeployedVersion({}), null);
+eq(C.parseDeployedVersion(null), null);
+eq(C.parseDeployedVersion({ version: 0 }), null);
+eq(C.parseDeployedVersion({ version: 2.5 }), null);
+eq(C.compareVersions(3, 3), 'latest');
+eq(C.compareVersions(3, 4), 'update');
+eq(C.compareVersions(3, 9), 'update', 'jump straight to newest');
+eq(C.compareVersions(3, 2), 'latest');
+eq(C.compareVersions(3, null), 'unknown');
+eq(C.compareVersions(null, 3), 'unknown');
+// 강제 자동 업데이트: 대기→적용 전이 (v3)
+eq(C.isPracticeBusy({}), false);
+eq(C.isPracticeBusy(null), false);
+eq(C.isPracticeBusy({ scalePlaying: true }), true);
+eq(C.isPracticeBusy({ metronome: true }), true);
+eq(C.isPracticeBusy({ recording: true }), true);
+eq(C.isPracticeBusy({ playback: true }), true);
+eq(C.isPracticeBusy({ routineTimer: true }), true);
+eq(C.isPracticeBusy({ tonePlaying: true }), true);
+// 유휴 상태 감지 -> 즉시 자동 적용
+eq(C.updateDecision({ current: 3, deployed: 4, busy: false }), 'apply');
+// 연습 중 감지 -> 대기, 연습 종료(busy=false) -> 적용
+eq(C.updateDecision({ current: 3, deployed: 4, busy: true }), 'wait');
+eq(C.updateDecision({ current: 3, deployed: 4, busy: C.isPracticeBusy({ recording: false }) }), 'apply');
+// 최신이면 reload 금지
+eq(C.updateDecision({ current: 3, deployed: 3, busy: false }), 'latest');
+eq(C.updateDecision({ current: 3, deployed: 3, busy: true }), 'latest');
+// 중간 버전 건너뛰고 최신으로
+eq(C.updateDecision({ current: 3, deployed: 9, busy: false }), 'apply');
+// 무한 reload 방지: 같은 대상 자동 reload 실패 후에는 차단, 새 대상이면 허용
+eq(C.updateDecision({ current: 3, deployed: 4, busy: false, lastAttemptTarget: 4 }), 'blocked');
+eq(C.updateDecision({ current: 3, deployed: 5, busy: false, lastAttemptTarget: 4 }), 'apply');
+eq(C.updateDecision({ current: 3, deployed: null, busy: false }), 'unknown');
 console.log(`core tests total: ${n}/${n} passed`);

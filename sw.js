@@ -1,6 +1,6 @@
-// JHP Vocal 서비스워커 v2 — 캐시 버전은 표시 버전(v2)과 같은 번호로 유지한다.
-var CACHE_NAME = 'jhp-vocal-v2';
-var ASSETS = ['.','index.html','styles.css?v=2','core.js?v=2','app.js?v=2','manifest.webmanifest','icon.svg'];
+// JHP Vocal 서비스워커 v3 — 캐시 버전은 표시 버전(v3)과 같은 번호로 유지한다.
+var CACHE_NAME = 'jhp-vocal-v3';
+var ASSETS = ['.','index.html','styles.css?v=3','core.js?v=3','app.js?v=3','manifest.webmanifest','icon.svg'];
 self.addEventListener('install', function (event) {
   event.waitUntil(caches.open(CACHE_NAME).then(function (c) { return Promise.allSettled(ASSETS.map(function (a) { return c.add(a); })); }).then(function () { return self.skipWaiting(); }));
 });
@@ -9,9 +9,17 @@ self.addEventListener('activate', function (event) {
     return Promise.all(keys.map(function (k) { return k === CACHE_NAME ? null : caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
+self.addEventListener('message', function (event) {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+});
 self.addEventListener('fetch', function (event) {
   if (event.request.method !== 'GET') return;
   var url = new URL(event.request.url);
+  // version.json은 업데이트 확인용이라 캐시에 걸리지 않게 항상 네트워크에서 받는다.
+  if (url.pathname.endsWith('/version.json') || url.pathname === '/version.json') {
+    event.respondWith(fetch(event.request));
+    return;
+  }
   if (url.origin !== self.location.origin) return;
   event.respondWith(caches.match(event.request).then(function (cached) {
     var network = fetch(event.request).then(function (res) {

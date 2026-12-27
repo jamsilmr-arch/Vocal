@@ -4,6 +4,7 @@
   else root.VocalCore = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
+  var APP_VERSION = 3; // 버전 단일 소스. version.json·자산 ?v=·SW 캐시 번호와 일치시킨다.
   var NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   var SOLFEGE = ['도', '도#', '레', '레#', '미', '파', '파#', '솔', '솔#', '라', '라#', '시'];
 
@@ -158,7 +159,38 @@
       isCurrent: function (token) { return token === generation; }
     };
   }
+  // 배포본 version.json 파싱. 유효한 양의 정수 버전만 인정한다.
+  function parseDeployedVersion(data) {
+    if (!data || typeof data !== 'object') return null;
+    var v = Number(data.version);
+    if (!Number.isInteger(v) || v <= 0) return null;
+    return v;
+  }
+  // 실행 버전 vs 배포 버전: 'update'(새 버전 있음) | 'latest' | 'unknown'(비교 불가)
+  function compareVersions(current, deployed) {
+    var c = Number(current), d = Number(deployed);
+    if (!Number.isInteger(c) || c <= 0 || !Number.isInteger(d) || d <= 0) return 'unknown';
+    return d > c ? 'update' : 'latest';
+  }
+  // 연습 중 판정: 하나라도 동작 중이면 업데이트 reload를 미룬다.
+  function isPracticeBusy(flags) {
+    if (!flags) return false;
+    return !!(flags.scalePlaying || flags.metronome || flags.recording ||
+      flags.playback || flags.routineTimer || flags.tonePlaying);
+  }
+  // 업데이트 결정: 'apply'(즉시 자동 적용) | 'wait'(연습 종료 대기) |
+  // 'latest' | 'blocked'(직전 자동 reload가 새 빌드를 못 가져옴, 무한 reload 방지) | 'unknown'
+  function updateDecision(opts) {
+    var cmp = compareVersions(opts && opts.current, opts && opts.deployed);
+    if (cmp === 'unknown') return 'unknown';
+    if (cmp === 'latest') return 'latest';
+    if (Number(opts.lastAttemptTarget) === Number(opts.deployed)) return 'blocked';
+    return opts.busy ? 'wait' : 'apply';
+  }
   return {
+    APP_VERSION: APP_VERSION,
+    isPracticeBusy: isPracticeBusy, updateDecision: updateDecision,
+    parseDeployedVersion: parseDeployedVersion, compareVersions: compareVersions,
     NOTE_NAMES: NOTE_NAMES, midiToFreq: midiToFreq, freqToMidi: freqToMidi,
     createGenerationGate: createGenerationGate,
     midiToName: midiToName, midiToSolfege: midiToSolfege, centsBetween: centsBetween,
