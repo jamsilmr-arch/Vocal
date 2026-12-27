@@ -314,14 +314,8 @@ function makeScalePlayer(cfg) {
     }, list.length * stepMs));
   }
   $(cfg.rootId).addEventListener('change', refresh);
-  $(cfg.playId).addEventListener('click', function () {
-    if (cfg.playOverride && cfg.playOverride()) return;
-    play();
-  });
-  $(cfg.stopId).addEventListener('click', function () {
-    soundGate.invalidate(); stop();
-    if (cfg.onStop) cfg.onStop();
-  });
+  $(cfg.playId).addEventListener('click', play);
+  $(cfg.stopId).addEventListener('click', function () { soundGate.invalidate(); stop(); });
   state.stop = stop;
   refresh();
   return state;
@@ -329,15 +323,7 @@ function makeScalePlayer(cfg) {
 
 fillRootSelect($('humRoot'), 48); // C3
 fillRootSelect($('yaRoot'), 48);
-var humState = makeScalePlayer({
-  rootId: 'humRoot', tempoId: 'humTempo', notesId: 'humNotes', playId: 'humPlay', stopId: 'humStop', shiftId: 'humShift',
-  playOverride: function () {
-    if ($('humMode').value !== 'glide') return false;
-    playGlide();
-    return true;
-  },
-  onStop: function () { if (typeof glideState !== 'undefined' && glideState) glideState.stop(); }
-});
+var humState = makeScalePlayer({ rootId: 'humRoot', tempoId: 'humTempo', notesId: 'humNotes', playId: 'humPlay', stopId: 'humStop', shiftId: 'humShift' });
 var yaState = makeScalePlayer({
   rootId: 'yaRoot', tempoId: 'yaTempo', notesId: 'yaNotes', playId: 'yaPlay', stopId: 'yaStop', shiftId: 'yaShift',
   onNoteEnd: function (levels) {
@@ -347,42 +333,44 @@ var yaState = makeScalePlayer({
 });
 var humView = makePitchView('humNow', 'humHz', 'humCents', 'humNeedle', function () { return humState.target; });
 var yaView = makePitchView('yaNow', 'yaHz', 'yaCents', 'yaNeedle', function () { return yaState.target; });
+var glideView = makePitchView('glideNow', 'glideHz', 'glideCents', 'glideNeedle', function () {
+  return (typeof glideState !== 'undefined' && glideState) ? glideState.target : null;
+});
 pitchListeners.push(function (pitch, level) {
-  humView(pitch); yaView(pitch);
+  humView(pitch); yaView(pitch); glideView(pitch);
   $('yaLevel').style.width = Math.min(100, level * 220) + '%';
   $('stLevel').style.width = Math.min(100, level * 220) + '%';
   if (yaState.playing && yaState.target) yaState.levels.push(level);
 });
-humView(null); yaView(null);
+humView(null); yaView(null); glideView(null);
 
 
 /* ---------- 허밍 글라이드(사이렌) ---------- */
-fillNoteSelect($('humGlideRoot'), 41, 55, 47); // 기본 B2
-fillNoteSelect($('humGlidePeak'), 60, 69, 65); // 기본 F4 (시작 음에서 약 한 옥타브 반 위)
+fillNoteSelect($('glideRoot'), 41, 55, 47); // 기본 B2
+fillNoteSelect($('glidePeak'), 60, 69, 65); // 기본 F4 (시작 음에서 약 한 옥타브 반 위)
 var glideState = { playing: false, raf: null, target: null };
-var GLIDE_TARGET_DEFAULT = '흉성에서 두성으로 넘어가는 구간이 끊기지 않게, 앵앵 컨셉을 유지한 채 입을 다물고 미끄러지듯 오르내리세요. 소리를 키우거나 쥐어짜지 않기.';
+var GLIDE_TARGET_DEFAULT = '가이드음을 따라 올라갔다 내려오세요.';
 function glideStop() {
   if (glideState.raf !== null) cancelAnimationFrame(glideState.raf);
   glideState.raf = null;
   glideState.playing = false;
   glideState.target = null;
-  if (typeof humState !== 'undefined' && humState) humState.target = null;
   stopLiveTones(); // 지금 울리는 글라이드 음도 즉시 끊는다
-  $('humPlay').disabled = false;
-  $('humStop').disabled = true;
-  $('humGlideTarget').textContent = GLIDE_TARGET_DEFAULT;
+  $('glidePlay').disabled = false;
+  $('glideStop').disabled = true;
+  $('glideTarget').textContent = GLIDE_TARGET_DEFAULT;
 }
 glideState.stop = glideStop;
 async function playGlide() {
-  if (glideState.playing || humState.playing) return;
+  if (glideState.playing) return;
   var token = soundGate.next();
   await enableMic(); // 실패해도 가이드 재생은 진행
   if (!soundGate.isCurrent(token)) return; // 기다리는 사이 탭 전환/백그라운드로 정지됨
   var ac = ctx();
-  var startMidi = parseInt($('humGlideRoot').value, 10);
-  var peakMidi = parseInt($('humGlidePeak').value, 10);
-  var cycleSec = parseInt($('humGlideSec').value, 10);
-  var reps = parseInt($('humGlideReps').value, 10);
+  var startMidi = parseInt($('glideRoot').value, 10);
+  var peakMidi = parseInt($('glidePeak').value, 10);
+  var cycleSec = parseInt($('glideSec').value, 10);
+  var reps = parseInt($('glideReps').value, 10);
   var totalSec = cycleSec * reps;
   var t = ac.currentTime + 0.05;
   var gain = ac.createGain();
@@ -407,8 +395,8 @@ async function playGlide() {
     osc.start(t); osc.stop(t + totalSec + 0.05);
   });
   glideState.playing = true;
-  $('humPlay').disabled = true;
-  $('humStop').disabled = false;
+  $('glidePlay').disabled = true;
+  $('glideStop').disabled = false;
   var startAt = performance.now() + 50;
   function glideFrame(now) {
     if (!glideState.playing || !soundGate.isCurrent(token)) return;
@@ -416,24 +404,18 @@ async function playGlide() {
     if (elapsed >= totalSec) { glideStop(); return; }
     if (elapsed >= 0) {
       var midi = C.glideMidiAt(startMidi, peakMidi, cycleSec, elapsed);
-      glideState.target = midi;
-      humState.target = midi; // 피치 오차 표시가 움직이는 목표음을 따라간다
-      $('humGlideTarget').textContent = '목표음 ' + C.midiToName(midi) + ' · ' +
+      glideState.target = midi; // 피치 오차 표시가 움직이는 목표음을 따라간다
+      $('glideTarget').textContent = '목표음 ' + C.midiToName(midi) + ' · ' +
         Math.round(C.midiToFreq(midi)) + ' Hz · ' +
         (Math.floor(elapsed / cycleSec) + 1) + '/' + reps + '회';
-      humView(currentPitch); // 마이크가 꺼져 있어도 목표음 표시를 갱신
+      glideView(currentPitch); // 마이크가 꺼져 있어도 목표음 표시를 갱신
     }
     glideState.raf = requestAnimationFrame(glideFrame);
   }
   glideState.raf = requestAnimationFrame(glideFrame);
 }
-$('humMode').addEventListener('change', function () {
-  stopAllSound(); // 모드를 바꾸면 재생 중이던 소리부터 정지
-  var glide = $('humMode').value === 'glide';
-  $('humGlideControls').hidden = !glide;
-  $('humScaleControls').hidden = glide;
-  $('humPlay').textContent = glide ? '글라이드 재생 · 따라 부르기' : '스케일 재생 · 따라 부르기';
-});
+$('glidePlay').addEventListener('click', playGlide);
+$('glideStop').addEventListener('click', function () { soundGate.invalidate(); glideStop(); });
 
 /* ---------- 스타카토 메트로놈 ---------- */
 var stTimer = null, stBeat = 0, stCycles = 0;
@@ -791,7 +773,7 @@ document.addEventListener('visibilitychange', function () {
 });
 
 /* ---------- 안정도 · 세션/일자 음역 ---------- */
-var centsHist = { hum: [], ya: [] };
+var centsHist = { hum: [], ya: [], glide: [] };
 var sessionMin = null, sessionMax = null;
 var RANGE_KEY = 'jhpVocalRange';
 function loadRange() { try { return JSON.parse(localStorage.getItem(RANGE_KEY)) || {}; } catch (e) { return {}; } }
@@ -819,6 +801,7 @@ pitchListeners.push(function (pitch) {
   var text = '세션 음역 ' + C.midiToName(sessionMin) + ' ~ ' + C.midiToName(sessionMax);
   $('sessionRange1').textContent = text;
   $('sessionRange2').textContent = text;
+  $('sessionRangeGlide').textContent = text;
   if (expanded) {
     var data = loadRange(), today = C.todayKey();
     var cur = data[today] || { min: midi, max: midi };
@@ -827,7 +810,8 @@ pitchListeners.push(function (pitch) {
     localStorage.setItem(RANGE_KEY, JSON.stringify(data));
     renderRange();
   }
-  [['hum', humState.target, 'humStability'], ['ya', yaState.target, 'yaStability']].forEach(function (cfg) {
+  [['hum', humState.target, 'humStability'], ['ya', yaState.target, 'yaStability'],
+   ['glide', (typeof glideState !== 'undefined' && glideState) ? glideState.target : null, 'glideStability']].forEach(function (cfg) {
     if (!cfg[1]) return;
     var hist = centsHist[cfg[0]];
     hist.push(C.centsBetween(pitch, cfg[1]));
@@ -896,7 +880,7 @@ function renderRoutine() {
 function applyCondition() {
   var bad = $('condition').value === 'bad';
   $('conditionNote').hidden = !bad;
-  [['humRoot', 45], ['yaRoot', 45], ['humGlideRoot', 45], ['humGlidePeak', 60]].forEach(function (cfg) {
+  [['humRoot', 45], ['yaRoot', 45], ['glideRoot', 45], ['glidePeak', 60]].forEach(function (cfg) {
     var sel = $(cfg[0]), limit = cfg[1];
     Array.prototype.forEach.call(sel.options, function (o) {
       o.disabled = bad && parseInt(o.value, 10) > limit; // A2 위 시작 음, 글라이드 최고 음은 C4까지 제한

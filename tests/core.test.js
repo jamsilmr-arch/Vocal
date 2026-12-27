@@ -80,7 +80,7 @@ const t3 = gate.next(); // 새 재생이 이전 토큰을 무효화
 assert.ok(gate.isCurrent(t3) && !gate.isCurrent(t2)); n++;
 eq(gate.current(), t3);
 // 버전 비교 (v3: 업데이트 확인)
-eq(C.APP_VERSION, 6, 'APP_VERSION');
+eq(C.APP_VERSION, 7, 'APP_VERSION');
 eq(C.parseDeployedVersion({ version: 3 }), 3);
 eq(C.parseDeployedVersion({ version: '4' }), 4);
 eq(C.parseDeployedVersion({}), null);
@@ -129,3 +129,8 @@ near(C.glideFreqAt(47, 65, 4, 1), Math.sqrt(C.midiToFreq(47) * C.midiToFreq(65))
 near(C.glideFreqAt(47, 65, 4, 0), C.midiToFreq(47), 1e-9, 'glide freq start');
 eq(C.isPracticeBusy({ glidePlaying: true }), true, 'glide blocks auto update');
 console.log(`core tests total with glide: ${n}/${n} passed`);
+
+// 루틴 글라이드 단계 (v7: 별도 탭)
+assert.ok(plan20.some(s2 => s2.tab === 'glide' && s2.title.includes('글라이드'))); n++;
+eq(C.routinePlan(10, [], 'bad').filter(s2 => s2.minutes).reduce((a, s2) => a + s2.minutes, 0), 8, 'bad condition excludes scale minutes');
+console.log(`core tests total with glide tab: ${n}/${n} passed`);

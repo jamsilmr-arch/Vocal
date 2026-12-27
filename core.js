@@ -4,7 +4,7 @@
   else root.VocalCore = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  var APP_VERSION = 6; // 버전 단일 소스. version.json·자산 ?v=·SW 캐시 번호와 일치시킨다.
+  var APP_VERSION = 7; // 버전 단일 소스. version.json·자산 ?v=·SW 캐시 번호와 일치시킨다.
   var NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   var SOLFEGE = ['도', '도#', '레', '레#', '미', '파', '파#', '솔', '솔#', '라', '라#', '시'];
 
@@ -129,19 +129,20 @@
   // condition: 'good' | 'normal' | 'bad'(통증·쉰 목소리 -> 고음 구간 제외)
   function routinePlan(minutes, customTasks, condition) {
     var base = {
-      10: [1, 3, 3, 2, 1],
-      20: [2, 6, 6, 4, 2],
-      30: [3, 9, 9, 6, 3]
-    }[minutes] || [2, 6, 6, 4, 2];
+      10: [1, 2, 2, 2, 2, 1],
+      20: [2, 5, 4, 4, 3, 2],
+      30: [3, 8, 6, 6, 4, 3]
+    }[minutes] || [2, 5, 4, 4, 3, 2];
     var steps = [
       { title: '워밍업 · 낮은 음 허밍', tab: 'hum', minutes: base[0], desc: '앵앵 느낌을 약하게 먼저 만들기' },
       { title: '과제 1 · 허밍 · 컨셉 유지', tab: 'hum', minutes: base[1], desc: '저음부터 고음까지 풀리지 않게' },
-      { title: '과제 2 · 스타카토 호흡', tab: 'staccato', minutes: base[2], desc: '각각 끊어서, 마지막 하 길게' },
-      { title: '과제 3 · 스케일 발성', tab: 'ya', minutes: base[3], desc: '안 커지게, 끝소리 유지' },
-      { title: '모음 · 아·에·이·오·우', tab: 'hum', minutes: base[4], desc: '가이드음에 맞춰 모음 강조, 받침은 살짝' }
+      { title: '글라이드 · 흉성-두성 연결', tab: 'glide', minutes: base[2], desc: '전환 구간이 끊기지 않게 미끄러지듯' },
+      { title: '과제 2 · 스타카토 호흡', tab: 'staccato', minutes: base[3], desc: '각각 끊어서, 마지막 하 길게' },
+      { title: '과제 3 · 스케일 발성', tab: 'ya', minutes: base[4], desc: '안 커지게, 끝소리 유지' },
+      { title: '모음 · 아·에·이·오·우', tab: 'hum', minutes: base[5], desc: '가이드음에 맞춰 모음 강조, 받침은 살짝' }
     ];
     if (condition === 'bad') {
-      steps[3] = { title: '스케일 발성 제외 (목 컨디션)', tab: 'ya', minutes: 0, desc: '통증·쉰 목소리일 때는 고음 구간을 빼고 낮은 음역만', excluded: true };
+      steps[4] = { title: '스케일 발성 제외 (목 컨디션)', tab: 'ya', minutes: 0, desc: '통증·쉰 목소리일 때는 고음 구간을 빼고 낮은 음역만', excluded: true };
       steps[1].desc += ' · 낮은 음역으로 제한';
     }
     (customTasks || []).forEach(function (t) {
