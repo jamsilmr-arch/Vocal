@@ -146,8 +146,21 @@
     var sd = Math.round(Math.sqrt(variance));
     return { sd: sd, label: sd <= 15 ? '안정' : sd <= 35 ? '보통' : '흔들림' };
   }
+  // 소리 재생 세대 토큰: 정지(invalidate) 이후에 뒤늦게 실행되는 타이머/콜백이
+  // 소리를 다시 내지 못하게 막는다. 재생 시작 시 next()로 새 토큰을 받고,
+  // 콜백마다 isCurrent(token)를 확인한다.
+  function createGenerationGate() {
+    var generation = 0;
+    return {
+      next: function () { return ++generation; },
+      current: function () { return generation; },
+      invalidate: function () { return ++generation; },
+      isCurrent: function (token) { return token === generation; }
+    };
+  }
   return {
     NOTE_NAMES: NOTE_NAMES, midiToFreq: midiToFreq, freqToMidi: freqToMidi,
+    createGenerationGate: createGenerationGate,
     midiToName: midiToName, midiToSolfege: midiToSolfege, centsBetween: centsBetween,
     scaleNotes: scaleNotes, rms: rms, detectPitch: detectPitch,
     staccatoCycle: staccatoCycle, endHoldRatio: endHoldRatio,

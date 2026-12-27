@@ -5,6 +5,8 @@ var $ = function (id) { return document.getElementById(id); };
 /* ---------- 탭 ---------- */
 document.querySelectorAll('.tabs button').forEach(function (btn) {
   btn.addEventListener('click', function () {
+    if (btn.classList.contains('active')) return;
+    stopAllSound(); // 이전 메뉴에서 나던 소리는 전환 즉시 전부 정지 (마이크는 유지)
     document.querySelectorAll('.tabs button').forEach(function (b) { b.classList.toggle('active', b === btn); });
     document.querySelectorAll('.panel').forEach(function (p) {
       p.classList.toggle('active', p.id === 'tab-' + btn.dataset.tab);
@@ -19,6 +21,62 @@ function ctx() {
   if (audioCtx.state === 'suspended') audioCtx.resume();
   return audioCtx;
 }
+/* 소리 정지 장치: 재생 중인 오실레이터를 전부 추적하고, generation 토큰으로
+   예약된 타이머/콜백이 정지 뒤에 소리를 다시 내지 못하게 막는다. */
+var soundGate = C.createGenerationGate();
+var liveTones = new Set(); // {osc, gain}
+var abAudios = new Set(); // A/B 비교 재생용 Audio 요소 (DOM에 없음)
+function trackTone(osc, gain) {
+  var entry = { osc: osc, gain: gain };
+  liveTones.add(entry);
+  osc.onended = function () {
+    liveTones.delete(entry);
+    try { osc.disconnect(); } catch (e) {}
+  };
+}
+function stopLiveTones() {
+  liveTones.forEach(function (entry) {
+    try {
+      entry.gain.gain.cancelScheduledValues(audioCtx.currentTime);
+      entry.gain.gain.setValueAtTime(0, audioCtx.currentTime);
+    } catch (e) {}
+    try { entry.osc.stop(); } catch (e) {}
+    try { entry.osc.disconnect(); } catch (e) {}
+  });
+  liveTones.clear();
+}
+function stopPlaybackAudios() {
+  document.querySelectorAll('audio').forEach(function (a) {
+    a.pause();
+    try { a.currentTime = 0; } catch (e) {}
+  });
+  abAudios.forEach(function (a) {
+    a.pause();
+    try { a.currentTime = 0; } catch (e) {}
+  });
+}
+// 가이드 톤·스케일·메트로놈·녹음 재생을 전부 정지하고 버튼 상태를 초기화한다.
+// 마이크(피치 표시)는 끄지 않는다. humState 등은 아래에서 선언되는 var라
+// 로드 직후 호출돼도 undefined 체크로 안전하다.
+function stopAllSound(opts) {
+  soundGate.invalidate();
+  if (typeof humState !== 'undefined' && humState) humState.stop();
+  if (typeof yaState !== 'undefined' && yaState) yaState.stop();
+  stopStaccato();
+  stopLiveTones();
+  stopPlaybackAudios();
+  if (opts && opts.suspend && audioCtx && audioCtx.state === 'running') {
+    audioCtx.suspend().catch(function () {});
+  }
+}
+// 백그라운드로 가면 소리를 전부 끊고 컨텍스트까지 멈춘다. 돌아와도 자동 재개하지
+// 않으며, 재생 버튼을 다시 누르면 ctx()가 resume한다. 마이크가 켜져 있으면
+// 피치 표시를 위해 컨텍스트만 깨운다(소리는 나지 않는다).
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden) stopAllSound({ suspend: true });
+  else if (micStream && audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(function () {});
+});
+window.addEventListener('pagehide', function () { stopAllSound({ suspend: true }); });
 // 피아노풍 합성음: 기본음 + 배음, 감쇠 엔벨로프
 function playTone(midi, durSec, when) {
   var ac = ctx();
@@ -38,6 +96,7 @@ function playTone(midi, durSec, when) {
     var g = ac.createGain();
     g.gain.value = h[1];
     osc.connect(g); g.connect(gain);
+    trackTone(osc, gain);
     osc.start(t); osc.stop(t + durSec + 0.05);
   });
 }
@@ -50,11 +109,13 @@ function playClick(accent, when) {
   g.gain.setValueAtTime(accent ? 0.5 : 0.3, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
   osc.connect(g); g.connect(ac.destination);
+  trackTone(osc, g);
   osc.start(t); osc.stop(t + 0.09);
 }
 
 /* ---------- 마이크 / 피치 감지 ---------- */
-var micStream = null, analyser = null, micBuf = null;
+var micStream = null, analyser = null, micBuf = null, micSource = null;
+var micEnabling = false, micOffPending = false, pitchRafId = null;
 var currentPitch = null, currentLevel = 0;
 var pitchListeners = [];
 
@@ -65,36 +126,64 @@ function micError(msg) {
 }
 async function enableMic() {
   if (micStream) return true;
+  if (micEnabling || micOffPending) return false;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     micError('이 브라우저에서는 마이크를 쓸 수 없습니다. HTTPS 주소에서 Chrome 등 최신 브라우저로 열어주세요.');
     return false;
   }
+  micEnabling = true;
   try {
     micStream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
     });
   } catch (e) {
+    micEnabling = false;
     micError('마이크 권한이 거부됐습니다. 브라우저 주소창의 사이트 설정에서 마이크를 허용한 뒤 다시 눌러주세요. 가이드 톤과 메트로놈은 마이크 없이도 재생됩니다.');
     return false;
   }
+  micEnabling = false;
   micError('');
   var ac = ctx();
-  var src = ac.createMediaStreamSource(micStream);
+  micSource = ac.createMediaStreamSource(micStream);
   analyser = ac.createAnalyser();
   analyser.fftSize = 4096;
-  src.connect(analyser);
+  micSource.connect(analyser);
   micBuf = new Float32Array(analyser.fftSize);
-  $('micBtn').textContent = '마이크 켜짐';
+  $('micBtn').textContent = '마이크 끄기';
   $('micBtn').classList.add('on');
-  requestAnimationFrame(pitchLoop);
+  if (pitchRafId === null) pitchRafId = requestAnimationFrame(pitchLoop);
   return true;
 }
-$('micBtn').addEventListener('click', enableMic);
+function finishDisableMic() {
+  if (pitchRafId !== null) cancelAnimationFrame(pitchRafId);
+  pitchRafId = null;
+  if (micStream) micStream.getTracks().forEach(function (t) { t.stop(); });
+  if (micSource) { try { micSource.disconnect(); } catch (e) {} }
+  micStream = null; micSource = null; analyser = null; micBuf = null;
+  currentPitch = null; currentLevel = 0;
+  pitchListeners.forEach(function (fn) { fn(null, 0); });
+  $('micBtn').textContent = '마이크 켜기';
+  $('micBtn').classList.remove('on');
+}
+function disableMic() {
+  if (!micStream || micOffPending) return;
+  // 녹음 중이면 녹음을 먼저 안전하게 종료·저장한 뒤 마이크를 끈다 (onstop에서 마무리)
+  if (typeof recorder !== 'undefined' && recorder && recorder.state === 'recording') {
+    micOffPending = true;
+    recorder.stop();
+    return;
+  }
+  finishDisableMic();
+}
+$('micBtn').addEventListener('click', function () {
+  if (micStream) disableMic();
+  else enableMic();
+});
 
 var lastPitchAt = 0;
 function pitchLoop(ts) {
-  requestAnimationFrame(pitchLoop);
-  if (!analyser) return;
+  if (!analyser || !micStream) { pitchRafId = null; return; }
+  pitchRafId = requestAnimationFrame(pitchLoop);
   analyser.getFloatTimeDomainData(micBuf);
   currentLevel = C.rms(micBuf);
   // 피치 계산은 약 60ms 간격 (autocorrelation 부하 조절)
@@ -174,13 +263,17 @@ function makeScalePlayer(cfg) {
     state.timers = [];
     state.playing = false;
     state.target = null;
+    state.repeats = 0;
+    stopLiveTones(); // 지금 울리는 음도 즉시 끊는다
     $(cfg.playId).disabled = false;
     $(cfg.stopId).disabled = true;
     Array.prototype.forEach.call($(cfg.notesId).children, function (el) { el.classList.remove('target'); });
   }
   async function play() {
     if (state.playing) return;
+    var token = soundGate.next();
     await enableMic(); // 실패해도 가이드 재생은 진행
+    if (!soundGate.isCurrent(token)) return; // 기다리는 사이 탭 전환/백그라운드로 정지됨
     ctx();
     var list = notes();
     var stepMs = parseInt($(cfg.tempoId).value, 10);
@@ -189,6 +282,7 @@ function makeScalePlayer(cfg) {
     $(cfg.stopId).disabled = false;
     list.forEach(function (midi, i) {
       state.timers.push(setTimeout(function () {
+        if (!soundGate.isCurrent(token)) return;
         if (cfg.onNoteEnd && i > 0) cfg.onNoteEnd(state.levels);
         state.levels = [];
         state.target = midi;
@@ -197,6 +291,7 @@ function makeScalePlayer(cfg) {
       }, i * stepMs));
     });
     state.timers.push(setTimeout(function () {
+      if (!soundGate.isCurrent(token)) return;
       if (cfg.onNoteEnd) cfg.onNoteEnd(state.levels);
       var shift = cfg.shiftId ? parseInt($(cfg.shiftId).value, 10) : 0;
       if (shift !== 0 && state.repeats < 2) {
@@ -218,7 +313,8 @@ function makeScalePlayer(cfg) {
   }
   $(cfg.rootId).addEventListener('change', refresh);
   $(cfg.playId).addEventListener('click', play);
-  $(cfg.stopId).addEventListener('click', stop);
+  $(cfg.stopId).addEventListener('click', function () { soundGate.invalidate(); stop(); });
+  state.stop = stop;
   refresh();
   return state;
 }
@@ -263,7 +359,17 @@ $('stMode').addEventListener('change', function () {
 $('bpm').addEventListener('input', function () { $('bpmVal').textContent = $('bpm').value; });
 renderBeats();
 
-function stStep() {
+function stopStaccato() {
+  clearTimeout(stTimer);
+  stTimer = null;
+  $('stPlay').disabled = false;
+  $('stStop').disabled = true;
+  Array.prototype.forEach.call($('stBeats').children, function (el) {
+    el.classList.remove('now'); el.classList.remove('hold-now');
+  });
+}
+function stStep(token) {
+  if (!soundGate.isCurrent(token)) return;
   var beats = stBeats();
   var b = beats[stBeat % beats.length];
   if (stBeat > 0 && stBeat % beats.length === 0) {
@@ -276,24 +382,24 @@ function stStep() {
   });
   playClick(b.accent && !b.hold);
   stBeat++;
-  stTimer = setTimeout(stStep, 60000 / parseInt($('bpm').value, 10));
+  stTimer = setTimeout(function () { stStep(token); }, 60000 / parseInt($('bpm').value, 10));
 }
 $('stPlay').addEventListener('click', async function () {
+  if (stTimer !== null) return;
+  var token = soundGate.next();
   await enableMic();
+  if (!soundGate.isCurrent(token)) return; // 기다리는 사이 탭 전환/백그라운드로 정지됨
   ctx();
   stBeat = 0; stCycles = 0;
   $('stCycle').textContent = '사이클 0회';
   $('stPlay').disabled = true;
   $('stStop').disabled = false;
-  stStep();
+  stStep(token);
 });
 $('stStop').addEventListener('click', function () {
-  clearTimeout(stTimer);
-  $('stPlay').disabled = false;
-  $('stStop').disabled = true;
-  Array.prototype.forEach.call($('stBeats').children, function (el) {
-    el.classList.remove('now'); el.classList.remove('hold-now');
-  });
+  soundGate.invalidate();
+  stopStaccato();
+  stopLiveTones();
 });
 
 /* ---------- 연습 기록 ---------- */
@@ -371,6 +477,7 @@ var abSlots = { A: null, B: null };
 $('recBtn').addEventListener('click', async function () {
   if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
   if (!(await enableMic())) return;
+  if (document.hidden) return; // 백그라운드에서는 녹음을 시작하지 않는다
   if (typeof MediaRecorder === 'undefined') {
     micError('이 브라우저에서는 녹음을 지원하지 않습니다.');
     return;
@@ -409,6 +516,7 @@ $('recBtn').addEventListener('click', async function () {
     });
     li.appendChild(label); li.appendChild(audio); li.appendChild(abRow);
     $('recList').prepend(li);
+    if (micOffPending) { micOffPending = false; finishDisableMic(); }
   };
   recorder.start();
   recStart = Date.now();
@@ -556,12 +664,18 @@ renderRoutine();
 /* ---------- 녹음 A/B 비교 ---------- */
 $('abPlay').addEventListener('click', function () {
   if (!abSlots.A || !abSlots.B) return;
+  var token = soundGate.next();
   var a = new Audio(abSlots.A.url);
+  abAudios.add(a);
   $('abNote').textContent = 'A 재생 중: ' + abSlots.A.label;
   a.onended = function () {
+    if (!soundGate.isCurrent(token)) return; // 정지된 뒤에는 B를 이어 재생하지 않는다
     var b = new Audio(abSlots.B.url);
+    abAudios.add(b);
     $('abNote').textContent = 'B 재생 중: ' + abSlots.B.label;
-    b.onended = function () { $('abNote').textContent = 'A/B 재생 완료'; };
+    b.onended = function () {
+      if (soundGate.isCurrent(token)) $('abNote').textContent = 'A/B 재생 완료';
+    };
     b.play();
   };
   a.play();

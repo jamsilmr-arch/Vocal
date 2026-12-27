@@ -64,4 +64,15 @@ assert.ok(bad.some(s => s.excluded)); n++;
 eq(C.pitchStability([0, 2, -2, 1, -1]).label, '안정');
 eq(C.pitchStability([-60, 40, -50, 55, 0]).label, '흔들림');
 eq(C.pitchStability([0, 1]), null);
+// 소리 정지 세대 토큰 (v2: 탭 전환/백그라운드 정지)
+const gate = C.createGenerationGate();
+const t1 = gate.next();
+assert.ok(gate.isCurrent(t1)); n++;
+gate.invalidate(); // 정지
+assert.ok(!gate.isCurrent(t1), 'stale token after stop'); n++;
+const t2 = gate.next(); // 다시 재생
+assert.ok(gate.isCurrent(t2) && !gate.isCurrent(t1)); n++;
+const t3 = gate.next(); // 새 재생이 이전 토큰을 무효화
+assert.ok(gate.isCurrent(t3) && !gate.isCurrent(t2)); n++;
+eq(gate.current(), t3);
 console.log(`core tests total: ${n}/${n} passed`);
