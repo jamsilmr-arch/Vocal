@@ -61,6 +61,10 @@ assert.ok(plan20.some(s => s.title.includes('호흡 5분'))); n++;
 assert.ok(plan20[plan20.length - 1].optional); n++;
 const bad = C.routinePlan(20, [], 'bad');
 assert.ok(bad.some(s => s.excluded)); n++;
+// 메뉴 정식 명칭 (v4): 루틴 단계 제목에 발음 표기 라벨이 남지 않는다
+const planTitles = plan20.concat(bad).map(s => s.title).join(' ');
+assert.ok(planTitles.includes('허밍') && planTitles.includes('스타카토') && planTitles.includes('스케일')); n++;
+assert.ok(!/음~|야하야하|“야”/.test(planTitles), 'no pronunciation labels in routine titles'); n++;
 eq(C.pitchStability([0, 2, -2, 1, -1]).label, '안정');
 eq(C.pitchStability([-60, 40, -50, 55, 0]).label, '흔들림');
 eq(C.pitchStability([0, 1]), null);
@@ -76,7 +80,7 @@ const t3 = gate.next(); // 새 재생이 이전 토큰을 무효화
 assert.ok(gate.isCurrent(t3) && !gate.isCurrent(t2)); n++;
 eq(gate.current(), t3);
 // 버전 비교 (v3: 업데이트 확인)
-eq(C.APP_VERSION, 3, 'APP_VERSION');
+eq(C.APP_VERSION, 4, 'APP_VERSION');
 eq(C.parseDeployedVersion({ version: 3 }), 3);
 eq(C.parseDeployedVersion({ version: '4' }), 4);
 eq(C.parseDeployedVersion({}), null);

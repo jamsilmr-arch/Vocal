@@ -222,7 +222,7 @@ function makePitchView(nowId, hzId, centsId, needleId, getTarget) {
   };
 }
 
-/* ---------- 스케일 재생 공통 (음~ / 야) ---------- */
+/* ---------- 스케일 재생 공통 (허밍 / 스케일) ---------- */
 function fillRootSelect(sel, defaultMidi) {
   for (var m = 41; m <= 55; m++) { // F2 ~ G3
     var opt = document.createElement('option');
