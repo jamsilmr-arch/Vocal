@@ -4,7 +4,7 @@
   else root.VocalCore = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  var APP_VERSION = 7; // 버전 단일 소스. version.json·자산 ?v=·SW 캐시 번호와 일치시킨다.
+  var APP_VERSION = 8; // 버전 단일 소스. version.json·자산 ?v=·SW 캐시 번호와 일치시킨다.
   var NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   var SOLFEGE = ['도', '도#', '레', '레#', '미', '파', '파#', '솔', '솔#', '라', '라#', '시'];
 
