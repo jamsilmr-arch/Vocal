@@ -80,7 +80,7 @@ const t3 = gate.next(); // 새 재생이 이전 토큰을 무효화
 assert.ok(gate.isCurrent(t3) && !gate.isCurrent(t2)); n++;
 eq(gate.current(), t3);
 // 버전 비교 (v3: 업데이트 확인)
-eq(C.APP_VERSION, 16, 'APP_VERSION');
+eq(C.APP_VERSION, 17, 'APP_VERSION');
 eq(C.parseDeployedVersion({ version: 3 }), 3);
 eq(C.parseDeployedVersion({ version: '4' }), 4);
 eq(C.parseDeployedVersion({}), null);
@@ -136,7 +136,7 @@ eq(C.routinePlan(10, [], 'bad').filter(s2 => s2.minutes).reduce((a, s2) => a + s
 console.log(`core tests total with glide tab: ${n}/${n} passed`);
 
 // v16 추가 기능
-eq(C.APP_VERSION, 16, 'APP_VERSION v16');
+eq(C.APP_VERSION, 17, 'APP_VERSION v17');
 near(C.midiToFreq(69, 442), 442, 0.001, 'A4 조절');
 eq(C.centsBetween(442, 69, 442), 0, 'A4 기준 센트');
 eq(C.formatNote(60, 'name'), 'C4');
