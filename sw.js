@@ -1,6 +1,6 @@
-// Vocal 서비스워커 v11 — 캐시 버전은 표시 버전(v11)과 같은 번호로 유지한다.
-var CACHE_NAME = 'jhp-vocal-v11';
-var ASSETS = ['.','index.html','styles.css?v=11','core.js?v=11','app.js?v=11','manifest.webmanifest?v=11','icon.svg?v=11'];
+// Vocal 서비스워커 v12 — 캐시 버전은 표시 버전(v12)과 같은 번호로 유지한다.
+var CACHE_NAME = 'jhp-vocal-v12';
+var ASSETS = ['.','index.html','styles.css?v=12','core.js?v=12','app.js?v=12','manifest.webmanifest?v=12','icon.svg?v=12'];
 self.addEventListener('install', function (event) {
   event.waitUntil(caches.open(CACHE_NAME).then(function (c) { return Promise.allSettled(ASSETS.map(function (a) { return c.add(a); })); }).then(function () { return self.skipWaiting(); }));
 });
