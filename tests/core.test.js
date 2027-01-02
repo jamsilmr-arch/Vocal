@@ -80,7 +80,7 @@ const t3 = gate.next(); // 새 재생이 이전 토큰을 무효화
 assert.ok(gate.isCurrent(t3) && !gate.isCurrent(t2)); n++;
 eq(gate.current(), t3);
 // 버전 비교 (v3: 업데이트 확인)
-eq(C.APP_VERSION, 15, 'APP_VERSION');
+eq(C.APP_VERSION, 16, 'APP_VERSION');
 eq(C.parseDeployedVersion({ version: 3 }), 3);
 eq(C.parseDeployedVersion({ version: '4' }), 4);
 eq(C.parseDeployedVersion({}), null);
@@ -134,3 +134,71 @@ console.log(`core tests total with glide: ${n}/${n} passed`);
 assert.ok(plan20.some(s2 => s2.tab === 'glide' && s2.title.includes('글라이드'))); n++;
 eq(C.routinePlan(10, [], 'bad').filter(s2 => s2.minutes).reduce((a, s2) => a + s2.minutes, 0), 8, 'bad condition excludes scale minutes');
 console.log(`core tests total with glide tab: ${n}/${n} passed`);
+
+// v16 추가 기능
+eq(C.APP_VERSION, 16, 'APP_VERSION v16');
+near(C.midiToFreq(69, 442), 442, 0.001, 'A4 조절');
+eq(C.centsBetween(442, 69, 442), 0, 'A4 기준 센트');
+eq(C.formatNote(60, 'name'), 'C4');
+eq(C.formatNote(60, 'solfege'), '도');
+eq(C.formatNote(60, 'korean'), '1옥타브 도');
+eq(C.formatNote(48, 'korean'), '0옥타브 도');
+eq(C.formatNote(69, 'hz'), '440Hz');
+const det = C.detectPitchDetailed(sine(220, 48000, 4096), 48000);
+near(det.freq, 220, 3, 'detailed pitch');
+assert.ok(det.clarity > 0.9, 'clarity high'); n++;
+// 배음 강한 신호에서도 기본음 유지 (옥타브 오류 방지)
+const harm = new Float32Array(4096);
+for (let i = 0; i < 4096; i++) {
+  const t = i / 48000;
+  harm[i] = 0.3 * Math.sin(2 * Math.PI * 196 * t) + 0.45 * Math.sin(2 * Math.PI * 392 * t) + 0.2 * Math.sin(2 * Math.PI * 588 * t);
+}
+near(C.detectPitch(harm, 48000), 196, 6, 'harmonic fundamental');
+const stats = C.stabilityStats([0, 10, -10, 20, -20, 60]);
+eq(stats.within25, 83); eq(stats.within50, 83); eq(stats.meanCents, 10);
+assert.ok(stats.medianAbs >= 10 && stats.medianAbs <= 20); n++;
+// 음역 게이트: 순간 오검출은 인정 안 됨, 0.5초 유지 시 인정
+const tracker = C.createRangeTracker(500);
+eq(tracker.feed(84, 0), null, 'spike not confirmed');
+eq(tracker.feed(60, 100), null);
+eq(tracker.feed(60, 300), null, 'not held long enough');
+tracker.feed(60, 500);
+const conf = tracker.feed(60, 650);
+assert.ok(conf && conf.min === 60 && conf.max === 60, 'held note confirmed'); n++;
+tracker.feed(72, 700); tracker.feed(72, 900); tracker.feed(72, 1100);
+eq(tracker.feed(72, 1250).max, 72, 'range expands after hold');
+// 비브라토: 5Hz, ±30센트
+const vibSamples = [];
+for (let i = 0; i <= 200; i++) vibSamples.push({ t: i * 10, cents: 30 * Math.sin(2 * Math.PI * 5 * i / 100) });
+const vib = C.vibratoStats(vibSamples);
+assert.ok(vib.extentCents >= 24 && vib.extentCents <= 32, 'vibrato extent ' + vib.extentCents); n++;
+assert.ok(vib.rateHz >= 4.5 && vib.rateHz <= 5.5, 'vibrato rate ' + vib.rateHz); n++;
+const slopeSamples = [];
+for (let i = 0; i <= 100; i++) slopeSamples.push({ t: i * 10, cents: i }); // +100센트/초
+eq(C.vibratoStats(slopeSamples).slopeCentsPerSec, 100, 'slope');
+// 멜로디 파싱/채점
+assert.ok(C.parseMelody('').error); n++;
+assert.ok(C.parseMelody('H4:1').error); n++;
+eq(C.parseMelody('F#3:2 Bb3').notes[0].midi, 54);
+eq(C.parseMelody('F#3:2 Bb3').notes[1].midi, 58);
+const score = C.melodyScore(
+  [{ midi: 60, startMs: 0, endMs: 1000 }, { midi: null, startMs: 1000, endMs: 1500 }],
+  [{ t: 200, midiFloat: 60.1 }, { t: 400, midiFloat: 60.2 }, { t: 600, midiFloat: 59.9 }]);
+eq(score[0].medianCents, 10); eq(score[0].entryDelayMs, 200); eq(score[1].medianCents, null);
+// 음정 문제/호흡/편안한 음역
+const q = C.pitchMatchQuestion(() => 0.5, 48);
+assert.ok(q.targetMidi >= 41 && q.targetMidi <= 60); n++;
+assert.deepStrictEqual(C.breathPhases({ inSec: 4, holdSec: 0, outSec: 6 }).map(p => p.label), ['들숨', '날숨']); n++;
+assert.deepStrictEqual(C.comfortSuggestion({ 48: 'easy', 55: 'normal', 65: 'hard', 67: 'falsetto' }), { low: 48, high: 55 }); n++;
+eq(C.comfortSuggestion({ 65: 'hard' }), null);
+// 병합/정제/백업 검증
+const merged = C.mergeSyncData(
+  { records: [{ id: 2 }], range: { '2027-01-01': { min: 48, max: 60 } }, tasks: ['a'], updatedAt: 10, settings: { a4: 442 } },
+  { records: [{ id: 1 }, { id: 2 }], range: { '2027-01-01': { min: 45, max: 58 } }, tasks: ['b'], updatedAt: 5, settings: { a4: 440 } });
+eq(merged.records.length, 2);
+assert.deepStrictEqual(merged.range['2027-01-01'], { min: 45, max: 60 }); n++;
+eq(merged.tasks.length, 2); eq(merged.settings.a4, 442);
+assert.deepStrictEqual(C.sanitizeForFirestore({ a: undefined, b: NaN, c: [1, undefined] }), { b: null, c: [1, null] }); n++;
+eq(C.validateBackup({ app: 'vocal', records: [] }), null);
+assert.ok(C.validateBackup({ app: 'other', records: [] })); n++;
+console.log(`core tests total v16: ${n}/${n} passed`);
