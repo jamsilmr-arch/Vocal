@@ -1,9 +1,9 @@
-# JHP Vocal
+# Vocal
 
 2026-12-26 보컬 레슨 피드백·연습 과제를 연습하는 개인용 PWA. 서버 비용 없이 GitHub Pages로 배포한다.
 
 - 배포: https://jamsilmr-arch.github.io/Vocal/
-- 버전: v8
+- 버전: v9
 - 업데이트: 배포 버전(version.json)을 자동 확인해 새 버전이면 강제 자동 새로고침(연습·녹음 중이면 종료 후 적용)
 
 ## 과제

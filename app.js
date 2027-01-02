@@ -607,7 +607,7 @@ $('recBtn').addEventListener('click', async function () {
 /* ---------- 버전 표시 · 업데이트 확인 ---------- */
 // 버전 단일 소스(core.js APP_VERSION)로 헤더/푸터 표시를 맞춘다.
 $('appVersion').textContent = 'v' + C.APP_VERSION;
-$('footerVersion').textContent = 'JHP Vocal v' + C.APP_VERSION + ' · 2026-12-26 레슨 피드백 기준';
+$('footerVersion').textContent = 'Vocal v' + C.APP_VERSION + ' · 2026-12-26 레슨 피드백 기준';
 
 var swRegistration = null;
 var updateState = 'idle'; // idle | checking | latest | waiting | applying | blocked | failed
